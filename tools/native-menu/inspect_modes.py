@@ -63,7 +63,12 @@ def main():
         print(f"\n## {name}")
         print("strings: " + ", ".join(s for s in resource.strings[1:]
                                       if not s.startswith("dice::meme::")))
-        for label, rect, row in rows(resource):
+        try:
+            found = rows(resource)
+        except ValueError as error:  # e.g. options/viewSetup has a non-retail button shape
+            print(f"  rows not listed ({error})")
+            continue
+        for label, rect, row in found:
             button = row_button(row)
             action = button.parts[3].object
             print(f"  row {label} at {tuple(round(v) for v in rect)}: "
