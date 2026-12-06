@@ -1143,6 +1143,7 @@ tools\venv\Scripts\python.exe tools\car-mods\prepare.py --restore
 | `MM3_IMPROVED` | saved setting or `1` | `0` is the Original look: the launcher turns every visual mod off (Visual + audio mods tab). |
 | `MM3_GAMEPLAY_MODS` | saved setting or `0` | `0` is Xbox gameplay: the launcher turns every gameplay mod off, shows the race arrow, and the retail minimap is kept (Gameplay mods tab). `1` uses the gameplay mods as ticked. |
 | `MM3_GRAPHICS_MENU` / `MM3_EXTRA_CIRCUITS` | saved setting or `1` | The in-game Graphics Settings menu and the Circuit mode with its 20 races; `0` leaves the game's own menus. |
+| `MM3_SPLIT_SCREEN_MODES` | `1` | Split screen's mode list also offers System Link's Capture the Gold, You're It, The Hunter and Catch the Rabbit (`tools/native-menu/generate.py`); `0` keeps Cruise and Checkpoint only. |
 | `MM3_MENU_QUIT` | saved setting or `1` | Quit in place of the main menu's Sign In row; `0` keeps Sign In (the Original look sets `0`). |
 | `MM3_DAMAGE_PERCENT` | saved setting or `100` | Gameplay change. Crash damage to every car in percent of the Xbox's, 0 (no damage) to 400 (Gameplay mods tab, "Car damage"; Xbox gameplay sets `100`). |
 | `MM3_SAME_CAR` | saved setting or `0` | `1`: Checkpoint and circuit opponents drive the player's car (Gameplay mods tab, "Opponents match your car"; Xbox gameplay sets `0`). |

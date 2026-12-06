@@ -215,6 +215,9 @@ The full guide is in [tools/car-mods/README.md](tools/car-mods/README.md).
     **/** = back, **Enter** = pause.
   - Player 2, left half: **W A S D** drive, **Space** = A / handbrake, **Left Shift** = camera,
     **Q** = back, **Tab** = pause.
+- **Split screen modes:** besides Cruise and Checkpoint, split screen offers the System Link modes
+  Capture the Gold, You're It, The Hunter and Catch the Rabbit. Set `MM3_SPLIT_SCREEN_MODES=0`
+  for the Xbox's two modes.
 - **Change bindings** in the launcher's **Controls** tab (Keyboard 2 has its own lists).
 - **Graphics:** see [Graphics settings](#graphics-settings).
 

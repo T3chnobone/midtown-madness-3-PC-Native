@@ -3,6 +3,7 @@ from pathlib import Path
 import argparse
 import json
 import struct
+import sys
 import zipfile
 
 from native_menu import (Object, Reference, Resource, actions, call_function, clone,
@@ -61,6 +62,17 @@ CIRCUIT_SETUP = "singlePlayer/screenCircuitRaceSetup"
 CIRCUIT_MODE = "singlePlayer/modes/spCircuitMode"
 CIRCUIT_TITLE = "titles/titleCircuit"
 CIRCUIT_FIRST_RACE = 20
+# Split screen offers only Cruise and Checkpoint; System Link and Xbox Live
+# also offer Capture the Gold, You're It (Tag), The Hunter and Catch the Rabbit.
+# Both mode lists only set variables/varGameMode, and the same city select and
+# multiplayer race setup follow, so the split screen list gets the four rows.
+SPLIT_TYPE = "multiplayer/screenSplitScreenType"
+MP_TYPE = "multiplayer/screenMultiplayerType"
+SPLIT_RETAIL_MODES = ["constants/gameMode/01Cruise", "constants/gameMode/03Checkpoint"]
+SPLIT_NETWORK_MODES = ["constants/gameMode/04CaptureTheGold", "constants/gameMode/05YoureIt",
+                       "constants/gameMode/06TheHunter", "constants/gameMode/07CatchTheRabbit"]
+SPLIT_HELP = "multiplayer/split/oftSplitType"
+MP_HELP = "multiplayer/systemLink/oftMPType"
 
 
 def picker_rows(key, choices=None):
@@ -416,12 +428,104 @@ def circuit_resources(retail):
             CIRCUIT_MODE: circuit_mode(retail[CHECKPOINT_MODE])}
 
 
+def mode_rows(resource):
+    """The mode list's rows in order, each with the game mode it selects."""
+    result = []
+    for label, _, row in rows(resource):
+        action = row_button(row).parts[3].object
+        refs = action.references() if action else []
+        if (not action or action.kind != "SetVariableAction" or len(refs) != 2 or
+                refs[0].name != "variables/varGameMode" or not refs[1].name.startswith("constants/gameMode/")):
+            raise ValueError("Retail mode row no longer only sets the game mode")
+        result.append((refs[1].name, row))
+    return result
+
+
+def frames(resource):
+    """Rectangles of the screen's TransformNodes that are not button rows."""
+    return [obj for obj in resource.root.walk() if obj.kind == "TransformNode" and len(obj.parts) == 3 and
+            isinstance(obj.parts[1], bytes) and len(obj.parts[1]) == 16 and row_button(obj) is None]
+
+
+def resize_mode_list(split, network):
+    """Give split screen's mode list the System Link list's height: the one
+    frame whose origin and width match but whose height differs. Equal
+    frames already fit six rows and stay as they are."""
+    rect = lambda obj: struct.unpack("<4f", obj.parts[1])
+    network_rects = {rect(obj) for obj in frames(network)}
+    changed = [obj for obj in frames(split) if rect(obj) not in network_rects]
+    pairs = [(obj, other) for obj in changed for other in network_rects
+             if other[:3] == rect(obj)[:3] and other[3] > rect(obj)[3]]
+    if len(pairs) > 1:
+        raise ValueError("Retail mode list frame is ambiguous")
+    for obj, other in pairs:
+        obj.parts[1] = struct.pack("<4f", *other)
+
+
+def help_list(resource, name, count):
+    refs = [ref for ref in named_references(resource, name) if ref.object]
+    if len(refs) != 1 or refs[0].object.kind != "DataListData":
+        raise ValueError(f"Retail mode help list {name} changed")
+    data = refs[0].object
+    entries = [part for part in data.parts if isinstance(part, Reference) and part.object]
+    if len(entries) != count or data.parts[-1] != Reference():
+        raise ValueError(f"Retail mode help list {name} changed")
+    return data
+
+
+def inline_definitions(rows_object, source, target):
+    """Cloned rows may name objects that only their own screen defines
+    (labels, styles): carry those definitions into the split screen graph."""
+    defined_in_target = {ref.name for obj in target.root.walk() for ref in obj.references()
+                         if ref.name and ref.object}
+    defined_in_source = {}
+    for obj in source.root.walk():
+        for ref in obj.references():
+            if ref.name and ref.object and ref.name not in defined_in_source:
+                defined_in_source[ref.name] = ref.object
+    for obj in list(rows_object.walk()):
+        for ref in obj.references():
+            if (ref.name and ref.object is None and ref.name not in defined_in_target and
+                    ref.name in defined_in_source):
+                ref.object = clone(defined_in_source[ref.name])
+                defined_in_target.add(ref.name)
+
+
+def split_screen_type(split_retail, multiplayer_retail):
+    """Split screen's mode list with System Link's four other modes after
+    Cruise and Checkpoint: the System Link rows, help and list height."""
+    split, network = clone(split_retail), clone(multiplayer_retail)
+    split_rows, network_rows = mode_rows(split), mode_rows(network)
+    if [mode for mode, _ in split_rows] != SPLIT_RETAIL_MODES:
+        raise ValueError("Retail split screen mode rows changed")
+    if [mode for mode, _ in network_rows] != SPLIT_RETAIL_MODES + SPLIT_NETWORK_MODES:
+        raise ValueError("Retail System Link mode rows changed")
+    last = split_rows[-1][1]
+    if last.parts[0].object is not None:
+        raise ValueError("Checkpoint is no longer the last split screen mode row")
+    # The System Link list shares the 30-pixel pitch and width of split
+    # screen's: its Capture the Gold row (and the rows it chains to) follow
+    # Checkpoint unchanged.
+    if ([obj.parts[1] for _, obj in split_rows] != [obj.parts[1] for _, obj in network_rows[:2]]):
+        raise ValueError("Retail mode row geometry differs between split screen and System Link")
+    extra = clone(network_rows[2][1])
+    inline_definitions(extra, network, split)
+    last.parts[0] = Reference(object=extra)
+    resize_mode_list(split, network)
+    split_help, network_help = help_list(split, SPLIT_HELP, 2), help_list(network, MP_HELP, 6)
+    network_entries = [part for part in network_help.parts if isinstance(part, Reference) and part.object]
+    split_help.parts[-1:-1] = [clone(entry) for entry in network_entries[2:]]
+    return split
+
+
 def generate_resources(archive):
     with zipfile.ZipFile(archive) as files:
         original = {name: files.read("Menu/Frontend/" + name)
                     for name in (MAIN, OPTIONS, TITLE, INFOBOX, INFO_WIDGET, MULTIPOP_TEMPLATE,
                                  SP_TYPE, SP_SETUP, CITY_SELECT, CHECKPOINT_MODE, TITLE_GAME_MODE)}
         pause_options = Resource.decode(files.read("Menu/" + PAUSE_OPTIONS))
+        split_type = Resource.decode(files.read("Menu/Frontend/" + SPLIT_TYPE))
+        multiplayer_type = Resource.decode(files.read("Menu/Frontend/" + MP_TYPE))
     decoded = {name: Resource.decode(data) for name, data in original.items()}
     multipops = [obj for obj in decoded[MULTIPOP_TEMPLATE].root.walk() if obj.kind == "MultiPopPathAction"]
     if len(multipops) != 1 or len(multipops[0].parts) != 2:
@@ -442,6 +546,11 @@ def generate_resources(archive):
                  GRAPHICS_INFO_WIDGET: clone(decoded[INFO_WIDGET])}
     resources.update(pause_hud_resources(pause_options))
     resources.update(circuit_resources(decoded))
+    try:
+        resources[SPLIT_TYPE] = split_screen_type(split_type, multiplayer_type)
+    except ValueError as error:
+        # Leave split screen's own menu rather than fail the whole build.
+        print(f"warning: split screen keeps its retail modes: {error}", file=sys.stderr)
     for key in PICKER_COUNTS:
         specs = picker_rows(key, RESOLUTION_PRIMARY if key == "RESOLUTION" else None)
         if key == "RESOLUTION":

@@ -53,6 +53,14 @@ static int circuit_resource(const char *name)
     return 0;
 }
 
+/* Split screen's mode list with System Link's Capture the Gold, You're It,
+ * The Hunter and Catch the Rabbit (MM3_SPLIT_SCREEN_MODES=0: Cruise and
+ * Checkpoint only, as on the Xbox). */
+static int split_modes_resource(const char *name)
+{
+    return !_stricmp(name, "multiplayer/screenSplitScreenType");
+}
+
 static const char *served_name(const char *name)
 {
     int graphics = mm3_mod_graphics_menu(), circuits = mm3_mod_extra_circuits(), quit = mm3_mod_quit_button();
@@ -66,6 +74,7 @@ static const char *served_name(const char *name)
     }
     if (graphics_resource(name)) return graphics ? name : NULL;
     if (circuit_resource(name)) return circuits ? name : NULL;
+    if (split_modes_resource(name)) return mm3_mod_split_screen_modes() ? name : NULL;
     return name;
 }
 
