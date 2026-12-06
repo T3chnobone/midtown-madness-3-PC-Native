@@ -267,8 +267,9 @@ class NativeMenuTests(unittest.TestCase):
         self.assertNotEqual(PICKERS["VIEW_DISTANCE"], PICKERS["DISTANCE"])
 
     def test_header_and_determinism(self):
-        # Four main menus (Graphics row and Quit, each with or without).
-        self.assertEqual(len(self.encoded), 9 + 2 * len(PICKER_COUNTS) + 1 + 2 + 7 + 1)
+        # Four main menus (Graphics row and Quit, each with or without), and
+        # split screen's mode list.
+        self.assertEqual(len(self.encoded), 9 + 2 * len(PICKER_COUNTS) + 1 + 2 + 7 + 1 + 1)
         self.assertEqual(generate_resources(self.archive), self.encoded)
         with tempfile.TemporaryDirectory(prefix="mm3-native-menu-") as directory:
             header = Path(directory) / "resources.h"
